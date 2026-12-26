@@ -151,7 +151,8 @@ function vfox_cache_dir()
         if not user_home then
             user_home = "~"
         end
-        home = host.path_join(user_home, ".version-fox")
+        -- Creating ~/.version-fox makes vfox prefer the legacy home on its next run.
+        home = host.path_join(user_home, ".vfox")
     end
 
     return host.path_join(home, "cache")
