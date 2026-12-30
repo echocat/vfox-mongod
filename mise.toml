@@ -42,12 +42,12 @@ vfox = "latest"
 
 [tools.gotestsum]
 version = "latest"
-platforms.darwin-arm64.assert_pattern = "gotestsum_*_darwin_arm64.tar.gz"
-platforms.darwin-x64.assert_pattern = "gotestsum_*_darwin_amd64.tar.gz"
-platforms.linux-arm64.assert_pattern = "gotestsum_*_linux_arm64.tar.gz"
-platforms.linux-x64.assert_pattern = "gotestsum_*_linux_amd64.tar.gz"
-platforms.windows-arm64.assert_pattern = "gotestsum_*_windows_arm64.tar.gz"
-platforms.windows-x64.assert_pattern = "gotestsum_*_windows_amd64.tar.gz"
+platforms.darwin-arm64.asset_pattern = "gotestsum_*_darwin_arm64.tar.gz"
+platforms.darwin-x64.asset_pattern = "gotestsum_*_darwin_amd64.tar.gz"
+platforms.linux-arm64.asset_pattern = "gotestsum_*_linux_arm64.tar.gz"
+platforms.linux-x64.asset_pattern = "gotestsum_*_linux_amd64.tar.gz"
+platforms.windows-arm64.asset_pattern = "gotestsum_*_windows_arm64.tar.gz"
+platforms.windows-x64.asset_pattern = "gotestsum_*_windows_amd64.tar.gz"
 
 [alias]
 gotestsum = "github:gotestyourself/gotestsum"
