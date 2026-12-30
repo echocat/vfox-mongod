@@ -151,7 +151,22 @@ function vfox_cache_dir()
         if not user_home then
             user_home = "~"
         end
-        home = host.path_join(user_home, ".version-fox")
+        -- Only use the legacy home when vfox loaded this plugin from there.
+        -- Merely creating it would make a fresh install prefer it on the next run.
+        local legacy = host.path_join(user_home, ".version-fox")
+        local plugin = RUNTIME.pluginDirPath or ""
+        local prefix = host.path_join(legacy, "plugin")
+        plugin = plugin:gsub("\\", "/")
+        prefix = prefix:gsub("\\", "/")
+        if RUNTIME.osType:lower() == "windows" then
+            plugin = plugin:lower()
+            prefix = prefix:lower()
+        end
+        if plugin:sub(1, #prefix + 1) == prefix .. "/" then
+            home = legacy
+        else
+            home = host.path_join(user_home, ".vfox")
+        end
     end
 
     return host.path_join(home, "cache")
