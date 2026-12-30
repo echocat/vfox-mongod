@@ -1,6 +1,6 @@
 PLUGIN = { -- luacheck: ignore
     name = "mongod",
-    version = "1.3.3",
+    version = "1.3.4",
     description = "A mise tool plugin for mongod",
     author = "echocat",
     updateUrl = "https://github.com/echocat/vfox-mongod",
