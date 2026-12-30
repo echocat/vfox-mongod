@@ -7,6 +7,7 @@ local Version = require("Version")
 
 local versions = {}
 
+local cache_schema = 2
 local cache_ttl = 24 * 60 * 60 -- 12 hours
 
 function versions.__fetch()
@@ -26,19 +27,14 @@ function versions.__fetch()
 
     local body = json.decode(resp.body)
 
-    local latest
     local result = {}
 
     for _, version in ipairs(body.versions) do
         local note
-        if version.release_candidate == true then
+        if version.production_release ~= true then
             note = "pre-release"
-        end
-        if version.lts_release == true then
+        elseif version.lts_release == true then
             note = "lts"
-        end
-        if version.current == true then
-            note = "latest"
         end
 
         local candidate
@@ -66,12 +62,8 @@ function versions.__fetch()
         end
 
         if candidate then
-            local sv = Semver:new(version.version)
-            if version.production_release == true and sv and not latest or Semver.cmp(sv, latest) > 0 then
-                latest = sv
-            end
-
             result[version.version] = {
+                production_release = version.production_release == true,
                 note = note,
                 release_notes = version.notes,
                 edition = candidate.download.edition,
@@ -82,15 +74,29 @@ function versions.__fetch()
         end
     end
 
-    local latestStr
-    if latest then
-        latestStr = latest.string
-    end
-    return result, latestStr
+    return result
 end
 
 function cache_file_name()
     return host.path_join(host.cache_dir(), "versions-" .. Target.host_string() .. "-" .. host.arch() .. ".json")
+end
+
+local function valid_cache(cache, now)
+    if type(cache) ~= "table" or cache.schema ~= cache_schema or type(cache.versions) ~= "table" then
+        return false
+    end
+    if type(cache.created) ~= "number" or cache.created > now or now - cache.created >= cache_ttl then
+        return false
+    end
+    for version, entry in pairs(cache.versions) do
+        if type(version) ~= "string" or type(entry) ~= "table" then
+            return false
+        end
+        if type(entry.production_release) ~= "boolean" or type(entry.url) ~= "string" then
+            return false
+        end
+    end
+    return true
 end
 
 function versions.__get_all()
@@ -101,17 +107,16 @@ function versions.__get_all()
     local cache_json, _ = host.read_file(cache_fn)
     if cache_json then
         local djOk, cached = pcall(json.decode, cache_json)
-        if djOk and cached.created and (now - cached.created) < cache_ttl then
+        if djOk and valid_cache(cached, now) then
             cache = cached
         end
     end
 
     if not cache then
-        local vs, latest = versions.__fetch()
         cache = {
+            schema = cache_schema,
             created = now,
-            latest = latest,
-            versions = vs,
+            versions = versions.__fetch(),
         }
 
         local f, err = io.open(cache_fn, "w")
@@ -122,43 +127,60 @@ function versions.__get_all()
         f:close()
     end
 
-    return cache.versions, cache.latest
+    return cache.versions
 end
 
 function versions.get_all()
     local result = {}
+    local parsed = {}
 
-    local all, _ = versions.__get_all()
-
-    for key, value in pairs(all) do
-        value["version"] = key
+    for key, value in pairs(versions.__get_all()) do
+        value.version = key
+        parsed[key] = Semver:new(key)
         table.insert(result, value)
     end
 
     table.sort(result, function(a, b)
+        if a.production_release ~= b.production_release then
+            return a.production_release
+        end
+        local order = Semver.cmp(parsed[a.version], parsed[b.version])
+        if order ~= 0 then
+            return order > 0
+        end
         return a.version > b.version
     end)
 
+    -- vfox resolves @latest to the first entry, regardless of its note.
+    if not result[1] or not result[1].production_release then
+        return {}
+    end
+    result[1].note = "latest"
     return result
 end
 
 function versions.get(version)
-    local all, latest = versions.__get_all()
-    local resolved_version = version
-
+    local prefix = Semver.partial_prefix(version)
     if version == "latest" or version == "current" then
+        local latest = versions.get_all()[1]
         if not latest then
             error("Currently there is no information about the latest version available. You need to explicitly point to a version.")
         end
-        resolved_version = latest
+        return latest
+    elseif prefix then
+        for _, candidate in ipairs(versions.get_all()) do
+            if candidate.production_release and candidate.version:sub(1, #prefix) == prefix then
+                return candidate
+            end
+        end
+    else
+        local result = versions.__get_all()[version]
+        if result then
+            result.version = version
+            return result
+        end
     end
-
-    local result = all[resolved_version]
-    if not result then
-        error(string.format("Version %s does not exist for %s/%s", resolved_version, Target.host_string(), host.arch()))
-    end
-    result["version"] = resolved_version
-    return result
+    error(string.format("Version %s does not exist for %s/%s", version, Target.host_string(), host.arch()))
 end
 
 return versions

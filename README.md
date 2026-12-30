@@ -36,11 +36,16 @@ But: If there is something missing, please [create a ticket](https://github.com/
    ```
 
 2. Install the tool
-    * Always latest version:
+    * Latest production release for your platform (`@current` is an alias for `@latest`):
       ```shell
       vfox install mongod@latest
       ```
-    * Specific version:
+    * Latest production release in a major or minor series:
+      ```shell
+      vfox install mongod@8
+      vfox install mongod@8.0
+      ```
+    * Specific version (use the full version number for development builds and release candidates):
       ```shell
       vfox install mongod@8.2.1
       ```
@@ -50,6 +55,10 @@ But: If there is something missing, please [create a ticket](https://github.com/
    vfox use mongod@8.2.1
    mongod --version
    ```
+
+   `vfox use mongod@8` and `vfox use mongod@8.0` select the newest matching **installed** version without a pre-release suffix.
+   Use the full version (e.g. `vfox use mongod@9.1.0-alpha1`) to select a pre-release.
+   Selection is offline, so development builds with purely numeric versions are indistinguishable from production releases.
 
 ### With MISE
 

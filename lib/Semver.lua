@@ -4,6 +4,12 @@ local Semver = {}
 Semver.__index = Semver
 Semver.__type = "Semver"
 
+function Semver.partial_prefix(version)
+    if version:match("^%d+$") or version:match("^%d+%.%d+$") then
+        return version .. "."
+    end
+end
+
 function Semver:new(s)
     local result = setmetatable({}, self)
 
@@ -16,9 +22,18 @@ function Semver:new(s)
         return nil
     end
 
-    local M, m, p = s:match("^%s*[vV]?(%d+)%.(%d+)%.(%d+)%s*$")
+    local M, m, p, suffix = s:match("^%s*[vV]?(%d+)%.(%d+)%.(%d+)(%S*)%s*$")
     if not M then
         return nil
+    end
+    if suffix ~= "" then
+        -- MongoDB uses numbered pre-releases such as -alpha1 and -rc10.
+        local stage, number = suffix:match("^%-(%a+)(%d+)$")
+        if not stage then
+            return nil
+        end
+        result.stage = stage
+        result.number = tonumber(number)
     end
     result.major = tonumber(M)
     result.minor = tonumber(m)
@@ -28,7 +43,11 @@ function Semver:new(s)
 end
 
 function Semver:__tostring()
-    return ("%d.%d.%d"):format(self.major, self.minor, self.patch)
+    local core = ("%d.%d.%d"):format(self.major, self.minor, self.patch)
+    if self.stage then
+        return ("%s-%s%d"):format(core, self.stage, self.number)
+    end
+    return core
 end
 
 function Semver.cmp(a, b)
@@ -80,6 +99,19 @@ function Semver.cmp(a, b)
     end
     if not a.patch or a.patch < b.patch then
         return -1
+    end
+
+    if a.stage ~= b.stage then
+        if not a.stage then
+            return 1
+        end
+        if not b.stage then
+            return -1
+        end
+        return a.stage > b.stage and 1 or -1
+    end
+    if a.number ~= b.number then
+        return a.number > b.number and 1 or -1
     end
 
     return 0

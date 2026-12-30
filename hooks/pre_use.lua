@@ -1,10 +1,21 @@
 function PLUGIN:PreUse(ctx)
-    local versions = require("versions")
+    local Semver = require("Semver")
+    local installed = ctx.installedSdks or {}
+    local prefix = Semver.partial_prefix(ctx.version)
+    if not prefix or installed[ctx.version] then
+        return { version = ctx.version }
+    end
 
-    local requested_version = ctx.version
-    local version = versions.get(requested_version)
+    local best
+    for version in pairs(installed) do
+        if version:sub(1, #prefix) == prefix then
+            local candidate = Semver:new(version)
+            if candidate and not candidate.stage and Semver.cmp(candidate, best) > 0 then
+                best = version
+            end
+        end
+    end
 
-    return {
-        version = version.version,
-    }
+    -- Returning nil would let vfox pick a pre-release by prefix after all.
+    return { version = best or ctx.version }
 end
