@@ -10,12 +10,16 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
       - name: Check context
+        env:
+          RELEASE_NAME: ${{ github.event.release.name }}
         run: |
           echo "release.id:    ${{ github.event.release.id }}"
-          echo "release.name:  ${{ github.event.release.name }}"
-          echo "release.tag:   ${{ github.event.release.tag_name }}"
+          echo "release.name:  $RELEASE_NAME"
+          echo "release.tag:   $RELEASE_TAG"
           echo "release.draft: ${{ github.event.release.draft }}"
           echo "repo:          ${{ github.repository }}"
 
@@ -23,26 +27,26 @@ jobs:
         id: ver
         shell: bash
         run: |
-          rel_name='${{ github.event.release.name }}'
-          if [ -z "$rel_name" ]; then
-            rel_name='${{ github.event.release.tag_name }}'
+          if [[ ! "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Expected a release tag such as v1.2.3 or v1.2.3-rc1"
+            exit 1
           fi
+          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
 
-          version="${rel_name#v}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          
-          with_v='${{ github.event.release.tag_name }}'
-          if [ -z "$with_v" ]; then with_v="v$version"; fi
-          echo "tag_with_v=$with_v" >> "$GITHUB_OUTPUT"
-
-          tag_name="$rel_name"
-          echo "tag_name=$tag_name" >> "$GITHUB_OUTPUT"
+      - name: Generate echocat-bot token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ECHOCAT_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.ECHOCAT_BOT_PRIVATE_KEY }}
+          permission-contents: write
 
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Update version information
         shell: bash
@@ -60,13 +64,12 @@ jobs:
           set -e
           repo='${{ github.repository }}'
           v_no='${{ steps.ver.outputs.version }}'
-          v_with='${{ steps.ver.outputs.tag_with_v }}'
 
           # manifest.json schreiben (Arrays via --argjson)
           jq -n \
             --arg manifestUrl "https://raw.githubusercontent.com/$repo/refs/heads/main/manifest.json" \
             --arg description "A mise tool plugin for mongod" \
-            --arg downloadUrl "https://github.com/$repo/releases/download/$v_with/vfox-mongod-$v_no.zip" \
+            --arg downloadUrl "https://github.com/$repo/releases/download/$RELEASE_TAG/vfox-mongod-$v_no.zip" \
             --arg minRuntimeVersion "0.5.0" \
             --arg name "mongod" \
             --arg homepage "https://github.com/$repo" \
@@ -91,22 +94,16 @@ jobs:
           git config user.name  "echocat Bot"
           git config user.email "contact@echocat.org"
           git add metadata.lua manifest.json
-          git commit -m "chore: bump version to ${{ steps.ver.outputs.version }} (from release '${{ github.event.release.name }}')"
+          git commit -m "chore: bump version to ${{ steps.ver.outputs.version }} (from release '$RELEASE_TAG')"
           git push origin HEAD:main
 
       - name: Update tag to main (forced)
         shell: bash
         run: |
           set -e
-          tag='${{ steps.ver.outputs.tag_name }}'
-          if [ -z "$tag" ]; then
-            echo "::error::Cannot derive tag/release."
-            exit 1
-          fi
-
           git fetch --tags
-          git tag -f "$tag"
-          git push -f origin "refs/tags/$tag"
+          git tag -f "$RELEASE_TAG"
+          git push -f origin "refs/tags/$RELEASE_TAG"
 
       - name: Update release to point to current release
         env:
@@ -116,12 +113,10 @@ jobs:
           set -e
           repo='${{ github.repository }}'
           rel_id='${{ github.event.release.id }}'
-          tag='${{ steps.ver.outputs.tag_name }}'
-          draft='${{ github.event.release.draft }}'
 
           body=$(jq -n \
-            --arg tag_name "$tag" \
-            --argjson draft $( [ "$draft" = "true" ] && echo false || echo false ) \
+            --arg tag_name "$RELEASE_TAG" \
+            --argjson draft false \
             '{tag_name: $tag_name, draft: $draft}')
 
           curl -sS -X PATCH \
@@ -147,12 +142,11 @@ jobs:
         run: |
           set -e
           repo='${{ github.repository }}'
-          tag='${{ steps.ver.outputs.tag_name }}'
           asset='${{ steps.zip.outputs.zipname }}'
-          gh release upload "$tag" "$asset" --clobber --repo "$repo"
+          gh release upload "$RELEASE_TAG" "$asset" --clobber --repo "$repo"
 
       - name: Done
         run: |
           echo "Version: ${{ steps.ver.outputs.version }}"
-          echo "Tag:     ${{ steps.ver.outputs.tag_name }}"
+          echo "Tag:     $RELEASE_TAG"
           echo "ZIP:     ${{  steps.zip.outputs.zipname }}"

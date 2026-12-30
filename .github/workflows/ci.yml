@@ -13,6 +13,9 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test (mise ${{ matrix.mise-version || 'latest' }} on ${{ matrix.os }})
